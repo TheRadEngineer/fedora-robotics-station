@@ -60,7 +60,7 @@ detect_de() {
 case "$DE" in gnome) DE_LABEL="GNOME" ;; kde) DE_LABEL="KDE Plasma" ;; *) DE_LABEL="your desktop" ;; esac
 
 ZEN_ID="app.zen_browser.zen"
-CORE_RE='^(gnome-shell|gdm|gnome-session.*|nautilus|gnome-control-center|mutter|gnome-software|ptyxis|gnome-terminal|plasma-.*|kwin.*|sddm|dolphin|konsole|systemd.*|NetworkManager.*|kernel.*|glibc.*|dnf.*|rpm.*|flatpak.*|selinux-policy.*|grub2.*|dracut.*|akmod.*|xorg-x11-drv-nvidia.*|docker.*|containerd.*)$'
+CORE_RE='^(gnome-shell|gdm|gnome-session.*|nautilus|gnome-control-center|mutter|gnome-software|ptyxis|gnome-terminal|plasma-.*|kwin.*|sddm|dolphin|konsole|systemd.*|NetworkManager|NetworkManager-libnm|NetworkManager-wifi|kernel.*|glibc.*|dnf.*|rpm.*|flatpak.*|selinux-policy.*|grub2.*|dracut.*|akmod.*|xorg-x11-drv-nvidia.*|docker.*|containerd.*)$'
 
 echo
 echo -e "${BOLD}${BLUE}================================================================${NORMAL}"
