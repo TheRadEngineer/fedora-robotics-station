@@ -14,7 +14,7 @@
 #   5. Remembers what the fonts were before (first run only) so --revert can restore them.
 #
 # USAGE
-#   ./install-jetbrains-font.sh                    use the newest ~/Downloads/JetBrainsMono*.zip
+#   ./install-jetbrains-font.sh                    use JetBrainsMono*.zip next to this script, else ~/Downloads
 #   ./install-jetbrains-font.sh --zip /path/x.zip  use a specific zip
 #   ./install-jetbrains-font.sh --mono-only        only the monospace/fixed font (UI text unchanged)
 #   ./install-jetbrains-font.sh --mono-family 'JetBrainsMono Nerd Font'
@@ -100,10 +100,13 @@ if $REVERT; then
 fi
 
 # --------------------------------------------------------------------------- find zip
-if [[ -z "$ZIP" ]]; then
-    ZIP="$(ls -t "$HOME"/Downloads/JetBrainsMono*.zip 2>/dev/null | head -1)"
+if [[ -z "$ZIP" ]]; then   # next to this script first (so it lives in your repo), then ~/Downloads
+    SD="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    for d in "$SD" "$HOME/Downloads"; do
+        ZIP="$(ls -t "$d"/JetBrainsMono*.zip 2>/dev/null | head -1)"; [[ -n "$ZIP" ]] && break
+    done
 fi
-[[ -n "$ZIP" && -f "$ZIP" ]] || { err "No JetBrainsMono*.zip found in ~/Downloads (use --zip /path/to/file.zip)"; exit 1; }
+[[ -n "$ZIP" && -f "$ZIP" ]] || { err "No JetBrainsMono*.zip found next to the script or in ~/Downloads (use --zip /path/to/file.zip)"; exit 1; }
 info "Using $ZIP"
 
 command -v fc-cache &>/dev/null || { err "fontconfig (fc-cache) is missing: sudo dnf install fontconfig"; exit 1; }
