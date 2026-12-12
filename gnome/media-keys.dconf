@@ -1,0 +1,17 @@
+[/]
+control-center=@as []
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']
+help=@as []
+home=['<Super>h']
+magnifier=@as []
+magnifier-zoom-in=@as []
+magnifier-zoom-out=@as []
+on-screen-keyboard=@as []
+screenreader=@as []
+search=['<Super>k']
+www=['<Super>b']
+
+[custom-keybindings/custom0]
+binding='<Super>Return'
+command='ptyxis --new-window'
+name='Launch Terminal'

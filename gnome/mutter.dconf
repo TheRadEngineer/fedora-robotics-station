@@ -1,0 +1,6 @@
+[/]
+overlay-key='Super'
+workspaces-only-on-primary=true
+
+[wayland/keybindings]
+restore-shortcuts=@as []

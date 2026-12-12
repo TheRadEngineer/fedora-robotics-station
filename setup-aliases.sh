@@ -15,11 +15,15 @@
 #   ./setup-aliases.sh --remove     remove the aliases file
 #   ./setup-aliases.sh --show       print what would be installed
 #
+# Also adds: gpuse/gpwho/gplist (git profile) and sshsetup/sshlist/sshtest/robotclear
+# (ssh-manager.sh, if it sits in the same folder as this script).
+#
 # To change things: edit ROS_ENVS or generate_aliases() below, then re-run.
 # =============================================================================
 
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ALIASES_DIR="$HOME/.bashrc.d"
 ALIASES_FILE="$ALIASES_DIR/host-aliases.sh"
 
@@ -128,6 +132,13 @@ alias diskspace='df -h --type=btrfs --type=ext4'
 alias bigfiles='du -sh ~/* | sort -rh | head -20'
 
 # =============================================================================
+# Network — Google DNS on the active Wi-Fi / wired connection (see goodns)
+# =============================================================================
+alias dnson='goodns up'
+alias dnsoff='goodns down'
+alias dnsstatus='goodns status'
+
+# =============================================================================
 # NVIDIA / ASUS
 # =============================================================================
 alias gpu='nvidia-smi'
@@ -209,7 +220,7 @@ alias proj='cd ~/Projects'
 # =============================================================================
 # Editors (only if installed)
 # =============================================================================
-if command -v zed &>/dev/null; then alias z='zed .'; fi
+if command -v code &>/dev/null; then alias c='code .'; fi
 
 # =============================================================================
 # Misc
@@ -221,6 +232,194 @@ alias path='echo $PATH | tr ":" "\n"'
 alias reload='source ~/.bashrc && echo "Reloaded"'
 alias clr='clear && source ~/.bashrc'
 SECTION
+
+cat <<'GITPROFILE'
+
+# =============================================================================
+# GitHub accounts (ssh-manager.sh -> `git profile`). Clone: gcl <link> [profile]
+# =============================================================================
+alias gpuse='git profile use'        # gpuse work    (add -g for the global identity)
+alias gpwho='git profile show'       # which identity is this repo using?
+alias gplist='git profile list'      # all profiles
+GITPROFILE
+
+local sshm="$SCRIPT_DIR/ssh-manager.sh"
+if [[ -f "$sshm" ]]; then
+    cat <<SSHBLOCK
+
+# ssh-manager.sh lives at: $sshm  (if you move the folder, re-run setup-aliases.sh)
+alias sshm='bash "$sshm"'
+alias sshsetup='bash "$sshm" setup'        # create keys + git profiles (interactive)
+alias sshlist='bash "$sshm" list'          # configured profiles
+alias sshtest='bash "$sshm" test'          # test the GitHub SSH connections
+alias robotclear='bash "$sshm" robot-clear'   # clear stale robot entries from known_hosts
+SSHBLOCK
+else
+    cat <<'NOSSH'
+
+# ssh-manager.sh was not next to setup-aliases.sh when this file was generated, so the
+# sshm/sshsetup/sshlist/sshtest/robotclear aliases are missing. Put ssh-manager.sh in the
+# same folder and re-run setup-aliases.sh.
+NOSSH
+fi
+}
+
+GOODNS_BIN="$HOME/.local/bin/goodns"
+GOODNS_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/goodns"
+
+# Installs ~/.local/bin/goodns (Google DNS on/off for the active NetworkManager
+# connections). A real script, not a shell function: it uses exit and set -u,
+# which would close or alter your terminal if sourced.
+install_goodns() {
+    mkdir -p "$(dirname "$GOODNS_BIN")"
+    cat > "$GOODNS_BIN" <<'GOODNS_EOF'
+#!/usr/bin/env bash
+#
+# goodns.sh - point your active Wi-Fi / wired connections at Google Public DNS
+#             and cleanly undo it later.
+#
+#   ./goodns.sh up      save current DNS settings, then use Google DNS
+#   ./goodns.sh down    restore exactly what was there before
+#   ./goodns.sh status  show what's going on
+#
+# Works with NetworkManager (default on Fedora KDE). Uses nmcli only.
+
+set -u
+
+G4="8.8.8.8,8.8.4.4"
+G6="2001:4860:4860::8888,2001:4860:4860::8844"
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/goodns"
+
+# Connection types we touch (skip loopback, bridges, VPNs, docker, etc.)
+is_supported_type() {
+    case "$1" in
+        # nmcli shows short names (wifi, ethernet); older versions the long ones
+        ethernet|802-3-ethernet|wifi|802-11-wireless|gsm|cdma|bluetooth) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+die() { echo "error: $*" >&2; exit 1; }
+
+command -v nmcli >/dev/null 2>&1 || die "nmcli not found (is NetworkManager installed?)"
+nmcli -t -f RUNNING general 2>/dev/null | grep -q running || die "NetworkManager is not running"
+
+conn_name() { nmcli -g connection.id connection show "$1" 2>/dev/null; }
+
+get() { nmcli --escape no -g "$2" connection show "$1" 2>/dev/null; }
+
+# Re-apply settings to a live device without dropping the link if possible.
+apply() {
+    local uuid="$1" dev="$2"
+    if [[ -n "$dev" && "$dev" != "--" ]] && nmcli device reapply "$dev" >/dev/null 2>&1; then
+        return 0
+    fi
+    nmcli connection up "$uuid" >/dev/null 2>&1
+}
+
+cmd_up() {
+    mkdir -p "$STATE_DIR"
+    local found=0 uuid type dev name f
+
+    while IFS=: read -r uuid type dev; do
+        [[ -z "$uuid" ]] && continue
+        is_supported_type "$type" || continue
+        found=1
+        name="$(conn_name "$uuid")"
+        f="$STATE_DIR/$uuid"
+
+        # Only save the original settings once, so running "up" twice
+        # never overwrites the real originals with Google's values.
+        if [[ ! -f "$f" ]]; then
+            {
+                echo "name=$name"
+                echo "ipv4.dns=$(get "$uuid" ipv4.dns)"
+                echo "ipv4.ignore-auto-dns=$(get "$uuid" ipv4.ignore-auto-dns)"
+                echo "ipv6.dns=$(get "$uuid" ipv6.dns)"
+                echo "ipv6.ignore-auto-dns=$(get "$uuid" ipv6.ignore-auto-dns)"
+            } > "$f"
+        fi
+
+        if nmcli connection modify "$uuid" \
+                ipv4.dns "$G4" ipv4.ignore-auto-dns yes \
+                ipv6.dns "$G6" ipv6.ignore-auto-dns yes; then
+            apply "$uuid" "$dev"
+            echo "up:   '$name' ($dev) -> Google DNS"
+        else
+            echo "FAIL: could not modify '$name'" >&2
+            rm -f "$f"
+        fi
+    done < <(nmcli -t -f UUID,TYPE,DEVICE connection show --active)
+
+    [[ $found -eq 1 ]] || die "no active Wi-Fi/wired connection found"
+}
+
+cmd_down() {
+    [[ -d "$STATE_DIR" ]] || { echo "nothing to undo."; return 0; }
+    local any=0 f uuid key val name dev
+    local v4 v4i v6 v6i
+
+    for f in "$STATE_DIR"/*; do
+        [[ -f "$f" ]] || continue
+        any=1
+        uuid="$(basename "$f")"
+        v4="" v4i="" v6="" v6i="" name=""
+
+        while IFS== read -r key val; do
+            case "$key" in
+                name)                 name="$val" ;;
+                ipv4.dns)             v4="$val" ;;
+                ipv4.ignore-auto-dns) v4i="$val" ;;
+                ipv6.dns)             v6="$val" ;;
+                ipv6.ignore-auto-dns) v6i="$val" ;;
+            esac
+        done < "$f"
+
+        # Connection was deleted since? Just drop the state file.
+        if ! nmcli -g connection.uuid connection show "$uuid" >/dev/null 2>&1; then
+            rm -f "$f"
+            echo "gone: '$name' no longer exists, skipped"
+            continue
+        fi
+
+        if nmcli connection modify "$uuid" \
+                ipv4.dns "$v4" ipv4.ignore-auto-dns "${v4i:-no}" \
+                ipv6.dns "$v6" ipv6.ignore-auto-dns "${v6i:-no}"; then
+            dev="$(nmcli -t -f UUID,DEVICE connection show --active | awk -F: -v u="$uuid" '$1==u{print $2}')"
+            [[ -n "$dev" ]] && apply "$uuid" "$dev"
+            rm -f "$f"
+            echo "down: '$name' restored"
+        else
+            echo "FAIL: could not restore '$name' (state kept)" >&2
+        fi
+    done
+
+    [[ $any -eq 1 ]] || echo "nothing to undo."
+    rmdir "$STATE_DIR" 2>/dev/null || true
+}
+
+cmd_status() {
+    local uuid type dev
+    while IFS=: read -r uuid type dev; do
+        is_supported_type "$type" || continue
+        printf '%s (%s): ipv4.dns=[%s] ipv6.dns=[%s]  %s\n' \
+            "$(conn_name "$uuid")" "$dev" \
+            "$(get "$uuid" ipv4.dns)" "$(get "$uuid" ipv6.dns)" \
+            "$([[ -f "$STATE_DIR/$uuid" ]] && echo '[goodns active]')"
+    done < <(nmcli -t -f UUID,TYPE,DEVICE connection show --active)
+}
+
+case "${1:-}" in
+    up)     cmd_up ;;
+    down)   cmd_down ;;
+    status) cmd_status ;;
+    *)      echo "usage: $0 {up|down|status}" >&2; exit 1 ;;
+esac
+GOODNS_EOF
+    chmod +x "$GOODNS_BIN"
+    ok "goodns installed to $GOODNS_BIN"
+    case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) warn "~/.local/bin is not in your PATH — add it to use 'goodns'" ;; esac
 }
 
 case "${1:-}" in
@@ -229,6 +428,11 @@ case "${1:-}" in
             rm "$ALIASES_FILE"; ok "Removed $ALIASES_FILE"
             info "Run 'source ~/.bashrc' or open a new terminal"
         else warn "Nothing to remove"; fi
+        if [[ -d "$GOODNS_STATE" ]] && [[ -n "$(ls -A "$GOODNS_STATE" 2>/dev/null)" ]]; then
+            warn "Google DNS is still ON — kept $GOODNS_BIN. Run 'goodns down', then --remove again."
+        elif [[ -f "$GOODNS_BIN" ]]; then
+            rm -f "$GOODNS_BIN"; ok "Removed $GOODNS_BIN"
+        fi
         ;;
     --show)
         generate_aliases
@@ -239,6 +443,7 @@ case "${1:-}" in
         generate_aliases > "$ALIASES_FILE"
         chmod 644 "$ALIASES_FILE"
         ok "Aliases installed to $ALIASES_FILE"
+        install_goodns
 
         if grep -q 'bashrc\.d' "$HOME/.bashrc" 2>/dev/null; then
             ok "~/.bashrc already sources ~/.bashrc.d/"
@@ -259,6 +464,13 @@ case "${1:-}" in
             echo -e "     ${svc}-start | -stop | -restart | -save | -status | -log      ws${num} = cd ~/${ws}"
         done
         echo
-        echo -e "${BOLD}Also:${NORMAL} gcl <link> clones with the right GitHub account; cdi-refresh after NVIDIA driver updates."
+        echo -e "${BOLD}DNS:${NORMAL} dnson = Google DNS on the active connection | dnsoff = restore the original | dnsstatus"
+        echo -e "${BOLD}GitHub / SSH:${NORMAL} gcl <link> [profile] clone with the right account | gpuse <profile> | gpwho | gplist"
+        if [[ -f "$SCRIPT_DIR/ssh-manager.sh" ]]; then
+            echo -e "     sshsetup (first-time keys + profiles) | sshlist | sshtest | robotclear   (ssh-manager.sh: $SCRIPT_DIR)"
+        else
+            warn "ssh-manager.sh not found next to this script — sshsetup/sshlist/sshtest/robotclear were not added"
+        fi
+        echo -e "${BOLD}Also:${NORMAL} cdi-refresh after NVIDIA driver updates."
         ;;
 esac

@@ -1,0 +1,7 @@
+[/]
+focus-active-notification=@as []
+screenshot=@as []
+screenshot-window=@as []
+show-screen-recording-ui=['<Shift><Super>r']
+toggle-message-tray=@as []
+toggle-quick-settings=@as []

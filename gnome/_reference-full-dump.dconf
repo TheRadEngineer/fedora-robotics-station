@@ -1,0 +1,254 @@
+[Ptyxis]
+cursor-blink-mode='on'
+default-profile-uuid='f7f1ff770b7cb4f360543ebb6b1cfd6a'
+profile-uuids=['f7f1ff770b7cb4f360543ebb6b1cfd6a']
+scrollbar-policy='system'
+text-blink-mode='always'
+use-system-font=true
+window-size=(uint32 152, uint32 34)
+
+[Ptyxis/Profiles/f7f1ff770b7cb4f360543ebb6b1cfd6a]
+limit-scrollback=false
+login-shell=false
+palette='Aci'
+
+[Ptyxis/Shortcuts]
+reset=''
+reset-and-clear='<Shift><Control>x'
+
+[Showtime/State]
+is-maximized=false
+
+[Weather]
+window-height=418
+window-maximized=false
+window-width=439
+
+[control-center]
+last-panel='keyboard'
+window-state=(1010, 815, false)
+
+[desktop/a11y/magnifier]
+cross-hairs-length=58
+
+[desktop/app-folders]
+folder-children=['YaST', 'Pardus']
+
+[desktop/app-folders/folders/Pardus]
+categories=['X-Pardus-Apps']
+name='X-Pardus-Apps.directory'
+translate=true
+
+[desktop/app-folders/folders/YaST]
+categories=['X-SuSE-YaST']
+name='suse-yast.directory'
+translate=true
+
+[desktop/background]
+color-shading-type='solid'
+picture-options='zoom'
+picture-uri='file:///home/kd/.config/background'
+picture-uri-dark='file:///home/kd/.config/background'
+primary-color='#EE9526'
+secondary-color='#AE433B'
+
+[desktop/break-reminders/eyesight]
+play-sound=true
+
+[desktop/break-reminders/movement]
+duration-seconds=uint32 300
+interval-seconds=uint32 1800
+play-sound=true
+
+[desktop/input-sources]
+current=uint32 0
+sources=[('xkb', 'us')]
+
+[desktop/interface]
+accent-color='yellow'
+color-scheme='prefer-dark'
+cursor-size=24
+enable-hot-corners=false
+show-battery-percentage=true
+
+[desktop/notifications]
+application-children=['org-gnome-software', 'org-gnome-ptyxis', 'org-gnome-decibels', 'gnome-about-panel']
+
+[desktop/notifications/application/gnome-about-panel]
+application-id='gnome-about-panel.desktop'
+
+[desktop/notifications/application/org-gnome-decibels]
+application-id='org.gnome.Decibels.desktop'
+
+[desktop/notifications/application/org-gnome-ptyxis]
+application-id='org.gnome.Ptyxis.desktop'
+
+[desktop/notifications/application/org-gnome-software]
+application-id='org.gnome.Software.desktop'
+
+[desktop/peripherals/touchpad]
+two-finger-scrolling-enabled=true
+
+[desktop/privacy]
+report-technical-problems=false
+
+[desktop/screen-time-limits]
+daily-limit-seconds=uint32 28800
+
+[desktop/screensaver]
+color-shading-type='solid'
+picture-options='zoom'
+picture-uri='file:///usr/share/backgrounds/gnome/fold-l.jxl'
+primary-color='#EE9526'
+secondary-color='#AE433B'
+
+[desktop/search-providers]
+sort-order=['org.gnome.Settings.desktop', 'org.gnome.Contacts.desktop', 'org.gnome.Nautilus.desktop']
+
+[desktop/sound]
+event-sounds=true
+theme-name='__custom'
+
+[desktop/wm/keybindings]
+begin-move=@as []
+begin-resize=@as []
+cycle-group=@as []
+cycle-group-backward=@as []
+cycle-panels=@as []
+cycle-panels-backward=@as []
+minimize=@as []
+move-to-monitor-down=@as []
+move-to-monitor-left=@as []
+move-to-monitor-right=@as []
+move-to-monitor-up=@as []
+move-to-workspace-1=@as []
+move-to-workspace-last=@as []
+move-to-workspace-left=@as []
+move-to-workspace-right=@as []
+panel-run-dialog=@as []
+switch-group=@as []
+switch-group-backward=@as []
+switch-input-source=@as []
+switch-input-source-backward=@as []
+switch-panels=@as []
+switch-panels-backward=@as []
+switch-to-workspace-1=@as []
+switch-to-workspace-last=@as []
+toggle-maximized=@as []
+
+[desktop/wm/preferences]
+button-layout='appmenu:minimize,close'
+
+[login-screen]
+enable-fingerprint-authentication=true
+enable-smartcard-authentication=false
+enable-switchable-authentication=false
+
+[mutter]
+overlay-key='Super'
+workspaces-only-on-primary=true
+
+[mutter/wayland/keybindings]
+restore-shortcuts=@as []
+
+[nautilus/list-view]
+use-tree-view=true
+
+[nautilus/preferences]
+migrated-gtk-settings=true
+
+[nautilus/window-state]
+initial-size=(890, 550)
+initial-size-file-chooser=(890, 550)
+maximized=false
+
+[settings-daemon/plugins/color]
+night-light-schedule-automatic=false
+
+[settings-daemon/plugins/housekeeping]
+donation-reminder-last-shown=int64 1797071232706973
+
+[settings-daemon/plugins/media-keys]
+control-center=@as []
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']
+help=@as []
+home=['<Super>h']
+magnifier=@as []
+magnifier-zoom-in=@as []
+magnifier-zoom-out=@as []
+on-screen-keyboard=@as []
+screenreader=@as []
+search=['<Super>k']
+www=['<Super>b']
+
+[settings-daemon/plugins/media-keys/custom-keybindings/custom0]
+binding='<Super>Return'
+command='ptyxis --new-window'
+name='Launch Terminal'
+
+[shell]
+app-picker-layout=[{'org.fedoraproject.MediaWriter.desktop': <{'position': <0>}>, 'libreoffice-calc.desktop': <{'position': <1>}>, 'org.gnome.Settings.desktop': <{'position': <2>}>, 'org.gnome.Snapshot.desktop': <{'position': <3>}>, 'libreoffice-writer.desktop': <{'position': <4>}>, 'org.gnome.Characters.desktop': <{'position': <5>}>, 'org.gnome.Calculator.desktop': <{'position': <6>}>, 'org.gnome.Connections.desktop': <{'position': <7>}>, 'org.gnome.Loupe.desktop': <{'position': <8>}>, 'org.gnome.Papers.desktop': <{'position': <9>}>, 'org.gnome.font-viewer.desktop': <{'position': <10>}>, 'org.gnome.baobab.desktop': <{'position': <11>}>, 'org.gnome.DiskUtility.desktop': <{'position': <12>}>, 'org.gnome.SystemMonitor.desktop': <{'position': <13>}>, 'org.gnome.Logs.desktop': <{'position': <14>}>, 'org.gnome.TextEditor.desktop': <{'position': <15>}>}]
+disabled-extensions=['launch-new-instance@gnome-shell-extensions.gcampax.github.com', 'background-logo@fedorahosted.org', 'dash-to-panel@jderose9.github.com']
+enabled-extensions=['places-menu@gnome-shell-extensions.gcampax.github.com', 'apps-menu@gnome-shell-extensions.gcampax.github.com', 'dash-in-panel@fthx']
+favorite-apps=['org.gnome.Calendar.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Software.desktop', 'org.gnome.Ptyxis.desktop', 'app.zen_browser.zen.desktop', 'org.gnome.Decibels.desktop']
+welcome-dialog-last-shown-version='51.0'
+
+[shell/app-switcher]
+current-workspace-only=true
+
+[shell/extensions/background-logo]
+logo-position='bottom-right'
+
+[shell/extensions/dash-in-panel]
+button-margin=1
+center-dash=true
+dim-dot=true
+icon-size=18
+move-date=true
+panel-height=23
+show-activities=false
+show-apps=false
+show-overview=false
+
+[shell/extensions/dash-to-panel]
+animate-appicon-hover-animation-extent={'RIPPLE': 4, 'PLANK': 4, 'SIMPLE': 1}
+appicon-margin=6
+appicon-padding=4
+appicon-style='NORMAL'
+dot-position='BOTTOM'
+extension-version=74
+global-border-radius=2
+hotkeys-overlay-combo='TEMPORARILY'
+intellihide=true
+isolate-monitors=true
+isolate-workspaces=true
+panel-anchors='{"LEN-0x01010101":"MIDDLE","BOE-0x00000000":"MIDDLE"}'
+panel-element-positions='{"LEN-0x01010101":[{"element":"showAppsButton","visible":true,"position":"stackedTL"},{"element":"activitiesButton","visible":false,"position":"stackedTL"},{"element":"leftBox","visible":true,"position":"stackedTL"},{"element":"taskbar","visible":true,"position":"stackedTL"},{"element":"centerBox","visible":true,"position":"stackedBR"},{"element":"rightBox","visible":true,"position":"stackedBR"},{"element":"dateMenu","visible":true,"position":"stackedBR"},{"element":"systemMenu","visible":true,"position":"stackedBR"},{"element":"desktopButton","visible":false,"position":"stackedBR"}],"BOE-0x00000000":[{"element":"showAppsButton","visible":true,"position":"stackedTL"},{"element":"activitiesButton","visible":false,"position":"stackedTL"},{"element":"leftBox","visible":true,"position":"stackedTL"},{"element":"taskbar","visible":true,"position":"stackedTL"},{"element":"centerBox","visible":true,"position":"stackedBR"},{"element":"rightBox","visible":true,"position":"stackedBR"},{"element":"dateMenu","visible":true,"position":"stackedBR"},{"element":"systemMenu","visible":true,"position":"stackedBR"},{"element":"desktopButton","visible":false,"position":"stackedBR"}]}'
+panel-lengths='{"LEN-0x01010101":-1,"BOE-0x00000000":-1}'
+panel-positions='{}'
+panel-sizes='{"LEN-0x01010101":29,"BOE-0x00000000":29}'
+prefs-opened=false
+trans-use-custom-bg=false
+trans-use-custom-opacity=true
+window-preview-title-position='TOP'
+
+[shell/keybindings]
+focus-active-notification=@as []
+screenshot=@as []
+screenshot-window=@as []
+show-screen-recording-ui=['<Shift><Super>r']
+toggle-message-tray=@as []
+toggle-quick-settings=@as []
+
+[shell/weather]
+automatic-location=true
+locations=@av []
+
+[software]
+check-timestamp=int64 1797065071
+first-run=false
+install-timestamp=int64 1797064465
+packagekit-historical-updates-timestamp=uint64 1797064465
+
+[system/location]
+enabled=false
