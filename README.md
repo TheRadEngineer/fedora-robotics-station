@@ -1,4 +1,4 @@
-# fredora_KDE_setup
+# fedora-robotics-station
 
 Reproducible Fedora setup for a robotics / dev workstation (ASUS ROG Strix SCAR 16, i9-14900HX + RTX 4080).
 Targets **Fedora 44/45** with **GNOME or KDE Plasma**. The scripts detect the desktop and skip what doesn't apply.
@@ -12,8 +12,8 @@ ROS 1 / ROS 2 are **not** set up here. They live in Docker containers managed by
 ## Run order (fresh install)
 
 ```bash
-git clone git@github.com:TheRadEngineer/fredora_KDE_setup.git
-cd fredora_KDE_setup
+git clone git@github.com:TheRadEngineer/fedora-robotics-station.git
+cd fedora-robotics-station
 
 ./0-debloat.sh --dry-run          # 1. see what would be removed, changes nothing
 ./0-debloat.sh                    #    then do it
