@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # setup-aliases.sh — Host aliases (Fedora, Docker-based ROS containers)
-# Lives at: fedora-robotics-station/setup-aliases.sh
+# Lives at: robotics-workstation/host/setup-aliases.sh
 #
 # Installs ~/.bashrc.d/host-aliases.sh (Fedora's native mechanism). It only
 # loads on the HOST; inside a container it does nothing.

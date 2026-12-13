@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# setup.sh — one entry point for the whole fedora-robotics-station setup
+# setup.sh — one entry point for the whole host setup (robotics-workstation/host)
 #
 # Shows every script in the recommended order, remembers which ones you have
 # already run, and runs the ones you pick. It only launches the existing
@@ -73,7 +73,7 @@ script_path() {   # first word of the command, resolved in this folder
 
 list_stages() {
     echo
-    echo -e "${B}fedora-robotics-station — stages${N}"
+    echo -e "${B}robotics-workstation / host — stages${N}"
     echo
     local i=0 s id title cmd kind note mark tag
     for s in "${STAGES[@]}"; do

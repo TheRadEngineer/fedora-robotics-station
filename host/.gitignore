@@ -1,0 +1,8 @@
+# logs and editor leftovers
+*.log
+*.bak
+*.swp
+*~
+.DS_Store
+# the downloader may leave this next to the scripts
+_to_delete/

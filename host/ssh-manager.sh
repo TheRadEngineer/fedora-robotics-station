@@ -2,7 +2,7 @@
 # =============================================================================
 # ssh-manager.sh — Multi-account GitHub SSH + Git Profile + Robot SSH Manager
 #
-# Lives at: fedora-robotics-station/ssh-manager.sh
+# Lives at: robotics-workstation/host/ssh-manager.sh
 # Works on: host, distrobox containers, docker containers (if home is mounted)
 #
 # Sets up:

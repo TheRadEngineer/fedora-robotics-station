@@ -18,7 +18,7 @@
 #  10  GNOME only: Extension Manager + Dash in Panel (+ your saved settings)
 #  11  GNOME only: GNOME Tweaks, Minimize/Close buttons, Ctrl+Alt+T terminal, saved shortcuts
 #
-# Containers (ros1/ros2) live in /opt/ros-containers — see that repo's README.
+# Containers (ros1/ros2) live in /opt/ros-containers — see ../ros-containers/README.md.
 #
 # TWO-PHASE: stage 1/2 may reboot. Re-run the script; finished stages are skipped.
 #
@@ -732,9 +732,7 @@ finalize() {
 ${GREEN}${BOLD}Host setup finished.${NORMAL}  Log: $LOG_FILE   State: $STATE_DIR
 
 ${BOLD}Next (ROS containers):${NORMAL}
-  sudo mkdir -p /opt/ros-containers && sudo chown "\$USER:\$USER" /opt/ros-containers
-  # put the repo there, then for each of ros1 / ros2:
-  cd /opt/ros-containers/ros1 && ./install.sh --enable && ./build.sh
+  ./ros-containers/setup-containers.sh      # from the repo root: copies the containers to /opt and prints what to do next
 
 ${YELLOW}${BOLD}REBOOT required to:${NORMAL}
   - Activate the docker group for $USER
