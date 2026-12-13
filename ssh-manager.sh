@@ -2,7 +2,7 @@
 # =============================================================================
 # ssh-manager.sh — Multi-account GitHub SSH + Git Profile + Robot SSH Manager
 #
-# Lives at: fedora_KDE_setup/ssh-manager.sh
+# Lives at: fedora-robotics-station/ssh-manager.sh
 # Works on: host, distrobox containers, docker containers (if home is mounted)
 #
 # Sets up:
@@ -17,11 +17,13 @@
 #   ./ssh-manager.sh list           # Show configured profiles
 #   ./ssh-manager.sh test           # Test SSH connections
 #   ./ssh-manager.sh robot-clear    # Clear known_hosts for robot IPs
+#   ./ssh-manager.sh update-cmd     # Reinstall only the 'git profile' command
 #
 # After setup, in any repo:
 #   git profile clone <link>        # Clone any GitHub link; asks personal/work
 #   git profile clone <link> work   # ...or name the profile
-#   git profile use work            # Switch identity + fix remote of this repo
+#   git profile use work            # Switch identity + fix remote of this repo (inside a repo)
+#   git profile use work -g         # Change the GLOBAL identity (refused outside a repo without -g)
 #   git profile show                # Show current identity
 #
 # Clone with specific accounts:
@@ -277,7 +279,10 @@ case "${1:-}" in
         [[ "${3:-}" == "-g" ]] && { scope="--global"; scope_label="global"; }
 
         if [[ "$scope" == "--local" ]] && ! git rev-parse --is-inside-work-tree &>/dev/null; then
-            scope="--global"; scope_label="global (not in a repo)"
+            echo "Not inside a git repo, so there is no repo identity to set."
+            echo "  - cd into a repo and run it again, or"
+            echo "  - change your GLOBAL identity on purpose:  git profile use $profile -g"
+            exit 1
         fi
 
         git config $scope user.name "$GIT_PROFILE_NAME"
@@ -325,7 +330,7 @@ case "${1:-}" in
     *)
         echo "Usage: git profile <clone|use|show|list>"
         echo "  clone <link> [profile] [dir]   Clone with the right account (asks if no profile)"
-        echo "  use <profile> [-g]             Set identity + fix origin (per-repo, or -g global)"
+        echo "  use <profile> [-g]             Set identity + fix origin (inside a repo; -g = global identity)"
         echo "  show                           Show current identity"
         echo "  list                           List profiles"
         ;;
@@ -536,12 +541,20 @@ main() {
             robot_clear
             ;;
 
+        update-cmd)
+            # Reinstall only the 'git profile' command (e.g. after this script was updated).
+            # Keeps your keys, profiles and ~/.ssh/config untouched.
+            load_default_profiles
+            install_git_profile
+            ;;
+
         *)
-            echo "Usage: $0 <setup|list|test|robot-clear>"
+            echo "Usage: $0 <setup|list|test|robot-clear|update-cmd>"
             echo "  setup         Interactive setup of GitHub accounts + robot SSH"
             echo "  list          Show configured profiles"
             echo "  test          Test SSH connections"
             echo "  robot-clear   Clear robot entries from known_hosts"
+            echo "  update-cmd    Reinstall just the 'git profile' command (keeps keys and profiles)"
             ;;
     esac
 }

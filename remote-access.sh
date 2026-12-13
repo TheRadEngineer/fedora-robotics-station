@@ -16,8 +16,18 @@
 #   ./remote-access.sh --status           # what is set up right now?
 #   ./remote-access.sh --undo-power       # restore sleep / lid behaviour
 #   ./remote-access.sh --remove-polkit-fix
+#   ./remote-access.sh --rdp-settings     # change RDP resolution / scaling only
+#   ./remote-access.sh --ssh-keys <machine> [--user <name>]   # key login to another machine
+#   ./remote-access.sh --harden-ssh       # THIS machine: keys only, no SSH passwords
+#   ./remote-access.sh --unharden-ssh     # undo that
+#   ./remote-access.sh --remove-watchdog  # remove the self-healing timer
 #   Flags: --role server|client|both  --name <tailscale-name>  --yes
 #          --dry-run  --polkit-fix  --no-polkit-fix
+#          --resolution 1920x1080  --scale 100     (RDP viewer defaults)
+#          --watchdog  --no-watchdog               (self-healing timer, server role)
+#
+# Helpers installed for the client role (open a new terminal after setup):
+#   rpeers | rssh <m> | rrdp <m> [port] [user] | rcheck <m> | rsend <files> <m>[:dir] | rfetch <m>:<path> [dir]
 #
 # Needs sudo. Do NOT run as root. Safe to re-run.
 #
@@ -36,6 +46,12 @@ STATE_FILE="$STATE_DIR/previous.env"
 LOGIND_DROPIN="/etc/systemd/logind.conf.d/50-remote-access.conf"
 POLKIT_RULE="${POLKIT_RULE:-/etc/polkit-1/rules.d/45-grd-remote-login.rules}"
 ALIAS_FILE="$HOME/.bashrc.d/remote-aliases.sh"
+RDP_CONF="$HOME/.config/remote-access/rdp.conf"
+RES_ARG=""; SCALE_ARG=""; SSH_TARGET=""; SSH_USER=""; WATCHDOG="auto"
+WD_BIN="${WD_BIN:-/usr/local/sbin/remote-access-watchdog}"
+WD_SERVICE="${WD_SERVICE:-/etc/systemd/system/remote-access-watchdog.service}"
+WD_TIMER="${WD_TIMER:-/etc/systemd/system/remote-access-watchdog.timer}"
+SSHD_DROPIN="${SSHD_DROPIN:-/etc/ssh/sshd_config.d/40-remote-access.conf}"
 TS_REPO_URL="https://pkgs.tailscale.com/stable/fedora/tailscale.repo"
 POLKIT_ERR='manage-user-displays'
 
@@ -56,10 +72,20 @@ while [[ $# -gt 0 ]]; do
         --dry-run)    DRY=1 ;;
         --polkit-fix)    POLKIT="yes" ;;
         --no-polkit-fix) POLKIT="no" ;;
+        --resolution) RES_ARG="${2:-}"; shift ;;
+        --scale)      SCALE_ARG="${2:-}"; shift ;;
+        --rdp-settings) MODE="rdpset" ;;
+        --ssh-keys)   MODE="sshkeys"; SSH_TARGET="${2:-}"; shift ;;
+        --user)       SSH_USER="${2:-}"; shift ;;
+        --harden-ssh)   MODE="harden" ;;
+        --unharden-ssh) MODE="unharden" ;;
+        --remove-watchdog) MODE="rmwatchdog" ;;
+        --watchdog)    WATCHDOG="yes" ;;
+        --no-watchdog) WATCHDOG="no" ;;
         --status)     MODE="status" ;;
         --undo-power) MODE="undo" ;;
         --remove-polkit-fix) MODE="rmpolkit" ;;
-        -h|--help)    sed -n '2,34p' "$0"; exit 0 ;;
+        -h|--help)    sed -n '2,40p' "$0"; exit 0 ;;
         *) err "Unknown flag: $1"; exit 1 ;;
     esac
     shift
@@ -83,6 +109,139 @@ DE="$(detect_de)"
 
 ts_up()  { have tailscale && tailscale ip -4 &>/dev/null; }
 listening() { ss -tln 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$1\$"; }
+# Resolution + scaling used by the rrdp helper. Defaults: 1920x1080 at 100%.
+# Saved to ~/.config/remote-access/rdp.conf and read each time rrdp runs, so
+# changing it later never needs the script's aliases to be regenerated.
+configure_rdp() {
+    local res="1920x1080" scale="100" in_res in_scale
+    if [[ -f "$RDP_CONF" ]]; then
+        # shellcheck disable=SC1090
+        source "$RDP_CONF"; res="${RRDP_SIZE:-$res}"; scale="${RRDP_SCALE:-$scale}"
+    fi
+    [[ -n "$RES_ARG"   ]] && res="$RES_ARG"
+    [[ -n "$SCALE_ARG" ]] && scale="$SCALE_ARG"
+    if (( ! ASSUME_YES )) && [[ -z "$RES_ARG" || -z "$SCALE_ARG" ]]; then
+        echo
+        info "RDP viewer settings (used by 'rrdp' when this machine connects to another)."
+        info "Common sizes: 1920x1080, 2560x1440, 1366x768, 3840x2160"
+        if [[ -z "$RES_ARG" ]]; then
+            read -r -p "Resolution WxH [$res]: " in_res; res="${in_res:-$res}"
+        fi
+        if [[ -z "$SCALE_ARG" ]]; then
+            read -r -p "Scaling percent (100, 125, 150, 200) [$scale]: " in_scale; scale="${in_scale:-$scale}"
+        fi
+    fi
+    if [[ ! "$res" =~ ^[0-9]{3,5}x[0-9]{3,5}$ ]]; then
+        warn "'$res' is not a valid WxH size; using 1920x1080"; res="1920x1080"
+    fi
+    if [[ ! "$scale" =~ ^[0-9]{2,3}$ ]] || (( scale < 100 || scale > 500 )); then
+        warn "'$scale' is not a valid percentage (100-500); using 100"; scale="100"
+    fi
+    if (( DRY )); then echo "   [dry-run] write $RDP_CONF ($res at $scale%)"; return 0; fi
+    mkdir -p "$(dirname "$RDP_CONF")"
+    printf 'RRDP_SIZE=%s\nRRDP_SCALE=%s\n' "$res" "$scale" > "$RDP_CONF"
+    ok "RDP viewer defaults saved: $res at $scale%  ($RDP_CONF)"
+}
+install_watchdog() {
+    if (( DRY )); then echo "   [dry-run] install $WD_BIN + remote-access-watchdog.service/.timer"; return 0; fi
+    sudo tee "$WD_BIN" >/dev/null <<'WDSCRIPT'
+#!/bin/bash
+# Installed by remote-access.sh. Runs every 5 minutes; restarts Tailscale or
+# sshd when they are down. It never logs you in or changes any settings.
+log() { logger -t remote-access-watchdog "$*"; }
+if systemctl is-enabled --quiet tailscaled 2>/dev/null && ! systemctl is-active --quiet tailscaled; then
+    log "tailscaled was down; restarting"; systemctl restart tailscaled
+else
+    state="$(tailscale status --json 2>/dev/null | grep -m1 '"BackendState"' | sed 's/.*: *"\(.*\)".*/\1/')"
+    case "$state" in
+        Running|"") ;;                       # fine, or cannot tell: leave alone
+        NeedsLogin|NeedsMachineAuth) log "Tailscale state $state: needs a login (sudo tailscale up) or admin approval" ;;
+        Stopped) log "Tailscale is stopped (tailscale down?); leaving it" ;;
+        *) log "Tailscale state $state; restarting tailscaled"; systemctl restart tailscaled ;;
+    esac
+fi
+if systemctl is-enabled --quiet sshd 2>/dev/null && ! systemctl is-active --quiet sshd; then
+    log "sshd was down; restarting"; systemctl restart sshd
+fi
+exit 0
+WDSCRIPT
+    sudo chmod 755 "$WD_BIN"
+    sudo tee "$WD_SERVICE" >/dev/null <<'EOF'
+[Unit]
+Description=Remote access watchdog (Tailscale + sshd)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/remote-access-watchdog
+EOF
+    sudo tee "$WD_TIMER" >/dev/null <<'EOF'
+[Unit]
+Description=Run the remote access watchdog every 5 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+EOF
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now remote-access-watchdog.timer && ok "Watchdog timer enabled (every 5 min). Log: journalctl -t remote-access-watchdog"
+}
+
+remove_watchdog() {
+    sudo systemctl disable --now remote-access-watchdog.timer 2>/dev/null
+    sudo rm -f "$WD_BIN" "$WD_SERVICE" "$WD_TIMER"
+    sudo systemctl daemon-reload
+    ok "Watchdog removed"
+}
+
+setup_ssh_keys() {
+    local target="$SSH_TARGET" user="${SSH_USER:-$USER}" key="$HOME/.ssh/id_ed25519"
+    [[ -z "$target" ]] && { err "Usage: ./remote-access.sh --ssh-keys <machine> [--user <name>]"; exit 1; }
+    have ssh-keygen || act sudo dnf install -y openssh-clients
+    mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"
+    if [[ ! -f "$key" ]]; then
+        info "No SSH key yet. Creating $key (you will be asked for a passphrase)."
+        act ssh-keygen -t ed25519 -f "$key" -C "$USER@$(hostname -s)" || { err "Key creation failed"; exit 1; }
+    else ok "Using existing key $key"; fi
+    info "Copying the key to $user@$target (asks that account's password once)."
+    act ssh-copy-id -i "$key.pub" "$user@$target" || { err "ssh-copy-id failed. Is $target on, and is sshd running there?"; exit 1; }
+    if (( DRY )); then return 0; fi
+    if ssh -o BatchMode=yes -o PasswordAuthentication=no -o ConnectTimeout=8 "$user@$target" true 2>/dev/null; then
+        ok "Key login to $user@$target works"
+        info "On $target you can now run:  ./remote-access.sh --harden-ssh   (keys only, no SSH passwords)"
+    else
+        warn "Key login could not be confirmed. If the key has a passphrase, load it first:  ssh-add"
+    fi
+}
+
+harden_ssh() {
+    if [[ ! -s "$HOME/.ssh/authorized_keys" ]]; then
+        err "~/.ssh/authorized_keys is empty for $USER. Disabling passwords now would lock you out."
+        err "From the OTHER machine run:  ./remote-access.sh --ssh-keys $(hostname -s) --user $USER"
+        exit 1
+    fi
+    warn "This turns OFF password login for SSH on this machine. Only key logins will work."
+    warn "Keep this terminal open, and test a key login from another one BEFORE you close it."
+    warn "Only your key in ~/.ssh/authorized_keys is checked here; other users' keys are not."
+    (( ASSUME_YES )) || ask "Disable SSH password login?" N || { info "Cancelled."; exit 0; }
+    if (( DRY )); then echo "   [dry-run] write $SSHD_DROPIN"; exit 0; fi
+    sudo mkdir -p "$(dirname "$SSHD_DROPIN")"
+    printf '# Added by remote-access.sh (undo: --unharden-ssh)\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n' | sudo tee "$SSHD_DROPIN" >/dev/null
+    if sudo sshd -t 2>/dev/null; then
+        sudo systemctl reload sshd && ok "SSH password login disabled (keys only). Test from another terminal now."
+    else
+        sudo rm -f "$SSHD_DROPIN"; err "sshd rejected the config; change reverted. Nothing was changed."; exit 1
+    fi
+}
+
+unharden_ssh() {
+    if [[ -f "$SSHD_DROPIN" ]]; then
+        sudo rm -f "$SSHD_DROPIN" && sudo systemctl reload sshd && ok "SSH password login restored"
+    else info "No SSH hardening found ($SSHD_DROPIN)"; fi
+}
+
 polkit_error_seen() {
     sudo journalctl -u gnome-remote-desktop -b --no-pager 2>/dev/null | grep -q "$POLKIT_ERR"
 }
@@ -104,8 +263,14 @@ if [[ "$MODE" == "status" ]]; then
         s="$(sudo -n grdctl --system status 2>/dev/null | grep -E 'Status:|Username:' | head -2 | tr -s '\t ' ' ' | tr '\n' ';')"
         [[ -n "$s" ]] && info "Remote Login (system): $s" || info "Remote Login details need sudo:  sudo grdctl --system status"
     fi
+    systemctl is-active --quiet remote-access-watchdog.timer 2>/dev/null && ok "Watchdog timer active (restarts Tailscale/sshd if down)" || info "Watchdog timer not installed"
+    [[ -f "$SSHD_DROPIN" ]] && ok "SSH is keys-only (password login disabled)" || info "SSH password login is allowed"
     [[ -f "$POLKIT_RULE" ]] && warn "Polkit workaround present: $POLKIT_RULE  (remove with --remove-polkit-fix when a fix ships)" \
                             || info "No polkit workaround installed"
+    if [[ -f "$RDP_CONF" ]]; then
+        # shellcheck disable=SC1090
+        ( source "$RDP_CONF"; info "RDP viewer defaults: ${RRDP_SIZE:-1920x1080} at ${RRDP_SCALE:-100}%" )
+    else info "RDP viewer defaults: 1920x1080 at 100% (not customised)"; fi
     [[ -f "$LOGIND_DROPIN" ]] && ok "Lid-close is ignored on AC (logind drop-in present)" || info "Lid-close behaviour is the default"
     if have gsettings; then
         info "AC auto-suspend: $(gsettings get org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 2>/dev/null || echo n/a)"
@@ -136,6 +301,17 @@ if [[ "$MODE" == "rmpolkit" ]]; then
         sudo systemctl restart gnome-remote-desktop.service && ok "gnome-remote-desktop restarted"
         info "Test Remote Login again. If it is cancelled, the fix has not shipped yet; re-add with --polkit-fix."
     else info "No polkit workaround found at $POLKIT_RULE"; fi
+    exit 0
+fi
+
+if [[ "$MODE" == "sshkeys" ]]; then step "SSH key login to ${SSH_TARGET:-?}"; setup_ssh_keys; exit 0; fi
+if [[ "$MODE" == "harden" ]]; then step "SSH: keys only"; harden_ssh; exit 0; fi
+if [[ "$MODE" == "unharden" ]]; then step "SSH: restore password login"; unharden_ssh; exit 0; fi
+if [[ "$MODE" == "rmwatchdog" ]]; then step "Removing the watchdog"; remove_watchdog; exit 0; fi
+if [[ "$MODE" == "rdpset" ]]; then
+    step "RDP viewer settings"
+    configure_rdp
+    info "Takes effect the next time you run: rrdp <machine>"
     exit 0
 fi
 
@@ -239,6 +415,12 @@ if [[ "$ROLE" == server || "$ROLE" == both ]]; then
         fi
     fi
 
+    step "3b. Server: self-healing watchdog"
+    if [[ "$WATCHDOG" == "no" ]]; then info "Skipping the watchdog (--no-watchdog)."
+    elif [[ "$WATCHDOG" == "yes" ]] || ask "Install a timer that restarts Tailscale/sshd if they stop (every 5 min)?" Y; then
+        install_watchdog
+    fi
+
     step "4. Server: RDP (graphical desktop)"
     if [[ "$DE" == gnome ]]; then
         rpm -q gnome-remote-desktop &>/dev/null || act sudo dnf install -y gnome-remote-desktop
@@ -319,7 +501,9 @@ if [[ "$ROLE" == client || "$ROLE" == both ]]; then
     have xfreerdp || have xfreerdp3 || act sudo dnf install -y freerdp   # command-line client with clear error messages
     have ssh || act sudo dnf install -y openssh-clients
 
-    if ask "Add helper aliases (rpeers, rssh, rrdp) to ~/.bashrc.d/remote-aliases.sh?" Y; then
+    configure_rdp
+
+    if ask "Add helper aliases (rpeers, rssh, rrdp, rcheck, rsend, rfetch) to ~/.bashrc.d/remote-aliases.sh?" Y; then
         if (( DRY )); then echo "   [dry-run] write $ALIAS_FILE"; else
             mkdir -p "$(dirname "$ALIAS_FILE")"
             cat > "$ALIAS_FILE" <<'ALIASES'
@@ -330,14 +514,23 @@ alias rpeers='tailscale status'
 rssh() { [[ -z "${1:-}" ]] && { echo "Usage: rssh <machine> [user]"; return 1; }; ssh "${2:-$USER}@$1"; }
 # rrdp <machine> [port] [rdp-user] — RDP. 3389 = Remote Login, 3390 = Desktop Sharing.
 #   The RDP user/password are the ones set in Settings > System > Remote Desktop.
+#   Resolution/scaling: ~/.config/remote-access/rdp.conf (change: remote-access.sh --rdp-settings),
+#   or per call:  RRDP_SIZE=2560x1440 RRDP_SCALE=150 rrdp <machine>
 rrdp() {
     local host="${1:-}" port="${2:-3389}" user="${3:-}"
+    local _conf="$HOME/.config/remote-access/rdp.conf"
+    local _size="${RRDP_SIZE:-}" _scale="${RRDP_SCALE:-}"   # per-call override wins
+    if [[ -f "$_conf" ]]; then   # read without sourcing, so no shell variables leak
+        [[ -z "$_size"  ]] && _size="$(sed -n 's/^RRDP_SIZE=//p' "$_conf" | head -1)"
+        [[ -z "$_scale" ]] && _scale="$(sed -n 's/^RRDP_SCALE=//p' "$_conf" | head -1)"
+    fi
+    _size="${_size:-1920x1080}"; _scale="${_scale:-100}"
     [[ -z "$host" ]] && { echo "Usage: rrdp <machine> [3389|3390] [rdp-user]"; return 1; }
     local fx; fx="$(command -v xfreerdp3 || command -v xfreerdp || true)"
     if [[ -n "$fx" ]]; then
         [[ -z "$user" ]] && read -r -p "RDP username for $host:$port: " user
         # /cert:tofu = trust the server's certificate on first use, warn if it changes
-        "$fx" "/v:$host:$port" "/u:$user" /cert:tofu /dynamic-resolution +clipboard
+        "$fx" "/v:$host:$port" "/u:$user" /cert:tofu "/size:$_size" "/scale-desktop:$_scale" /dynamic-resolution +clipboard
     elif command -v remmina &>/dev/null; then
         remmina -c "rdp://$host:$port"
     elif command -v gnome-connections &>/dev/null; then
@@ -346,6 +539,44 @@ rrdp() {
     else
         echo "No RDP client found. Connect your RDP app to $host:$port"
     fi
+}
+# rcheck <machine> [user] — is the other machine reachable, and how? (Tailscale, SSH, RDP ports)
+rcheck() {
+    local host="${1:-}" user="${2:-$USER}" out p
+    [[ -z "$host" ]] && { echo "Usage: rcheck <machine> [user]"; return 1; }
+    echo "Checking $host ..."
+    out="$(tailscale ping --c 3 --timeout 3s "$host" 2>&1)"
+    if echo "$out" | grep -q '^pong'; then
+        if echo "$out" | grep -q 'via DERP'; then echo "  [ok] Tailscale: reachable, but RELAYED (works, slower)"
+        else echo "  [ok] Tailscale: reachable, direct connection"; fi
+        echo "$out" | grep '^pong' | tail -1 | sed 's/^/        /'
+    else
+        echo "  [!!] Tailscale: no reply. Is $host on, awake, and logged into the same account? (rpeers)"
+        echo "$out" | tail -2 | sed 's/^/        /'; return 1
+    fi
+    for p in "22:SSH" "3389:RDP Remote Login" "3390:RDP Desktop Sharing"; do
+        if timeout 4 bash -c "</dev/tcp/$host/${p%%:*}" 2>/dev/null; then echo "  [ok] port ${p%%:*}  (${p#*:})"
+        else echo "  [!!] port ${p%%:*}  (${p#*:}) closed. Service off, or sharing not enabled there"; fi
+    done
+    if timeout 8 ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new "$user@$host" true 2>/dev/null; then
+        echo "  [ok] SSH key login works"
+    else echo "  [--] SSH key login not set up (password login may still work). Set up: remote-access.sh --ssh-keys $host"; fi
+}
+# rsend <file|dir>... <machine>[:dir] — copy TO another machine (rsync over SSH; resumable)
+rsend() {
+    [[ $# -lt 2 ]] && { echo "Usage: rsend <file|dir>... <machine>[:remote-dir]"; return 1; }
+    local dest="${!#}"; local srcs=("${@:1:$#-1}")
+    [[ "$dest" == *:* ]] || dest="$dest:"
+    if command -v rsync &>/dev/null; then rsync -avh --partial --progress -e ssh "${srcs[@]}" "$dest"
+    else scp -r "${srcs[@]}" "$dest"; fi
+}
+# rfetch <machine>:<path>... [local-dir] — copy FROM another machine
+rfetch() {
+    [[ $# -lt 1 ]] && { echo "Usage: rfetch <machine>:<path>... [local-dir]"; return 1; }
+    local dest="." srcs=("$@")
+    if [[ $# -ge 2 && "${!#}" != *:* ]]; then dest="${!#}"; srcs=("${@:1:$#-1}"); fi
+    if command -v rsync &>/dev/null; then rsync -avh --partial --progress -e ssh "${srcs[@]}" "$dest"
+    else scp -r "${srcs[@]}" "$dest"; fi
 }
 ALIASES
             ok "Aliases written (open a new terminal, or: source ~/.bashrc)"
@@ -361,7 +592,10 @@ ME="$(have tailscale && tailscale ip -4 2>/dev/null | head -1)"
 MYNAME="$(have tailscale && tailscale status --self=true --peers=false 2>/dev/null | awk 'NR==1{print $2}')"
 echo "  This machine: ${MYNAME:-?}  (${ME:-no address yet})"
 [[ "$ROLE" == server || "$ROLE" == both ]] && echo "  Others can reach it with:  ssh $USER@${MYNAME:-<name>}   or RDP to ${MYNAME:-<name>}:3389 / :3390"
-[[ "$ROLE" == client || "$ROLE" == both ]] && echo "  Connect to another machine: rpeers, then  rssh <name>  or  rrdp <name> [port] [rdp-user]"
+[[ "$ROLE" == client || "$ROLE" == both ]] && echo "  Connect to another machine: rpeers, rcheck <name>, then  rssh <name>  or  rrdp <name> [port] [rdp-user]"
+[[ "$ROLE" == client || "$ROLE" == both ]] && echo "  Copy files: rsend <files> <name>:<dir>   rfetch <name>:<path> [dir]"
+[[ "$ROLE" == client || "$ROLE" == both ]] && echo "  Key logins (no passwords): ./remote-access.sh --ssh-keys <name>"
+[[ "$ROLE" == client || "$ROLE" == both ]] && echo "  RDP viewer size/scale can be changed any time: ./remote-access.sh --rdp-settings"
 echo
 warn "Do these by hand in the Tailscale admin console (https://login.tailscale.com/admin/machines):"
 echo "   - Machine menu > 'Disable key expiry' for EACH machine (else it drops off after ~180 days)."

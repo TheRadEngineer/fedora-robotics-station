@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # setup-aliases.sh — Host aliases (Fedora, Docker-based ROS containers)
-# Lives at: fedora_KDE_setup/5-SETUP-ALIASES/setup-aliases.sh
+# Lives at: fedora-robotics-station/setup-aliases.sh
 #
 # Installs ~/.bashrc.d/host-aliases.sh (Fedora's native mechanism). It only
 # loads on the HOST; inside a container it does nothing.
@@ -84,7 +84,17 @@ cat <<'SECTION'
 # update: DNF + Flatpak (user & system) + firmware check + NVIDIA/CDI + reboot check
 update() {
     echo "==> DNF packages"
+    local _rdp_before _rdp_after
+    _rdp_before="$(rpm -q gdm gnome-remote-desktop 2>/dev/null | tr '\n' ' ')"
     sudo dnf upgrade --refresh -y || { echo "DNF failed — stopping."; return 1; }
+    _rdp_after="$(rpm -q gdm gnome-remote-desktop 2>/dev/null | tr '\n' ' ')"
+    if [[ -f /etc/polkit-1/rules.d/45-grd-remote-login.rules && "$_rdp_before" != "$_rdp_after" ]]; then
+        echo
+        echo "NOTE: gdm / gnome-remote-desktop was updated and you have the temporary Remote Login"
+        echo "      polkit workaround. It may no longer be needed. To test: from your setup folder run"
+        echo "      ./remote-access.sh --remove-polkit-fix   then try Remote Login. (Re-add: --polkit-fix)"
+        echo
+    fi
 
     if command -v flatpak &>/dev/null; then
         echo; echo "==> Flatpak (user)"
