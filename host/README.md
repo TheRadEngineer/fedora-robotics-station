@@ -35,7 +35,7 @@ sshsetup                          # 5. SSH keys + git profiles (alias from step 
 ./remote-access.sh                # 6. Tailscale + SSH + RDP between your machines (see below)
 ```
 
-Optional: `./remove-firefox-install-zen.sh` (Firefox to Zen), `./install-lazyvim.sh` (Neovim + LazyVim),
+Optional: `./install-claude-code.sh` (Claude Code), `./remove-firefox-install-zen.sh` (Firefox to Zen), `./install-lazyvim.sh` (Neovim + LazyVim),
 `./de-survey.sh` (read-only survey).
 
 After the first reboot, check the GPU works (host and in a container):
@@ -58,6 +58,7 @@ docker run --rm --device nvidia.com/gpu=all ubuntu:24.04 nvidia-smi
 | `ssh-manager.sh` | Separate SSH key + git identity per GitHub account (personal/work), `git profile`, robot-subnet SSH settings. `update-cmd` reinstalls only the `git profile` command. |
 | `remote-access.sh` | Tailscale + SSH + RDP so your machines reach each other from anywhere. Roles: server, client, both. See "Remote access". |
 | `remove-firefox-install-zen.sh` | Removes Firefox (RPM and Flatpak) and installs Zen Browser as a per-user Flatpak. GNOME and KDE. Backs up your profile first, refuses to remove core packages. Flags: `--yes`, `--dry-run`, `--keep-data`, `--de=gnome\|kde`. |
+| `install-claude-code.sh` | Claude Code on Fedora or Ubuntu/Debian (GNOME or KDE): CLI install (native or apt/dnf repo), safe settings, starter `CLAUDE.md`, VS Code extension, optional status line and Desktop app (Ubuntu). `--status`, `--uninstall`, `--dry-run`. See "Claude Code". |
 | `install-lazyvim.sh` | Optional. Neovim (>= 0.11.2) + LazyVim + robotics extras. Works on Fedora and Ubuntu (so also inside a ROS container). |
 | `de-survey.sh` | Read-only report of the desktop, installed apps and removal safety. `--quick` skips the dry-runs. |
 
@@ -192,6 +193,32 @@ accident. After updating `ssh-manager.sh`, run `./ssh-manager.sh update-cmd` to 
 
 Aliases for these are created by `setup-aliases.sh` and point at `ssh-manager.sh` in this folder; if you move the
 folder, re-run `setup-aliases.sh`.
+
+## Claude Code (`install-claude-code.sh`)
+
+Works on Fedora and Ubuntu/Debian, GNOME or KDE. It adds no aliases and does not touch `~/.bashrc`: the native install
+puts `claude` in `~/.local/bin`, which both distros put on PATH (new terminal or next login). On Fedora the `update`
+alias from `setup-aliases.sh` already upgrades a package install.
+
+```bash
+./install-claude-code.sh                # asks what to set up
+./install-claude-code.sh --yes          # defaults: native install, stable channel, safe settings, VS Code extension
+./install-claude-code.sh --status       # what is installed and configured (also runs `claude doctor`)
+./install-claude-code.sh --uninstall    # add --purge to also remove ~/.claude (backed up first)
+```
+
+| Choice | Options |
+|---|---|
+| Install method | `--method native` (default): official installer, in your home folder, updates itself. `--method package`: Anthropic's signed dnf / apt repository, system-wide, updated by your normal system upgrade. The script checks the repository key's fingerprint before trusting it. Keep only one of the two. |
+| Channel | `--channel stable` (default, about a week behind, skips bad releases) or `latest`. A brand-new model can need `latest`. `--version X.Y.Z` installs a version (native only); to hold it, also set `DISABLE_AUTOUPDATER` to `1` under `env` in `settings.json`. |
+| Config | Adds to `~/.claude/settings.json` without changing keys already there (backup first, atomic write, refuses invalid JSON). **Attribution off:** `attribution.commit` and `attribution.pr` set to `""` and `sessionUrl` to `false`, so no `Co-Authored-By: Claude` in commits and no "Generated with Claude Code" in PR text. **Always ask:** `sudo`, `dnf`/`apt` install/remove/upgrade, `docker run/exec/rm/rmi/system/compose`, `ssh`/`scp`/`rsync`, `git push`, `rm -rf` (ask rules win over allow rules, so "don't ask again" cannot silence them). **Deny** for Claude's file-read tool: `.env` files, `~/.ssh/id_*` (the keys `ssh-manager.sh` creates; `~/.ssh/config` stays readable), `~/.config/gh`, `~/.docker/config.json`, `~/.gnupg`. Release channel. Writes a starter `~/.claude/CLAUDE.md` if you have none: it asks Claude to explain every approval request in a sentence or two (what, why, what changes), including reading a file outside the project folder, and records this machine and repo facts (host scripts must work on GNOME and KDE; ROS containers are Ubuntu-based with no desktop concern). |
+| Extras | `--vscode` (extension `anthropic.claude-code`, when `code` exists), `--statusline` (model, folder, git branch, context %; needs `jq`), `--desktop` (Claude Desktop app, beta, Ubuntu/Debian only; not available on Fedora). |
+
+Not included on purpose: shell aliases and Bash sandboxing.
+
+It cannot sign in for you: run `claude` afterwards and follow the browser prompt. The deny rules cover only Claude's own
+file-reading tool. A command Claude runs in a shell (`cat`, `docker`, `ssh`) is governed by its permission prompts, and
+your ROS containers are privileged with the Docker socket, so keep prompts on for `docker`, `1` and `2`.
 
 ## Neovim / LazyVim (optional, not part of the host setup)
 

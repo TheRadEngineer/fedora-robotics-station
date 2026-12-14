@@ -42,6 +42,7 @@ STAGES=(
   "aliases|Shell aliases (git, docker, ROS, ssh helpers)|setup-aliases.sh|rec|Writes ~/.bashrc.d/host-aliases.sh"
   "ssh|GitHub SSH keys + git profiles + robot SSH|ssh-manager.sh setup|rec|Interactive: asks for emails and names."
   "remote|Remote access: Tailscale, SSH, RDP, helpers|remote-access.sh|rec|Use the same Tailscale account on every machine."
+  "claude|Claude Code: CLI, safe settings, VS Code extension|install-claude-code.sh|opt|Asks what to set up. Sign in afterwards by running: claude"
   "zen|Replace Firefox with Zen Browser|remove-firefox-install-zen.sh|opt|Best on a fresh install; backs up your profile first."
   "lazyvim|Neovim + LazyVim|install-lazyvim.sh|opt|Optional; you decided against it on the host."
   "survey|Desktop environment survey (diagnostic only)|de-survey.sh|opt|Read-only report."

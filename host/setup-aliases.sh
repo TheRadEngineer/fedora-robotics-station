@@ -82,6 +82,9 @@ cat <<'SECTION'
 # =============================================================================
 
 # update: DNF + Flatpak (user & system) + firmware check + NVIDIA/CDI + reboot check
+# (unalias first: if an older version of this file defined `update` as an alias in the current shell,
+#  bash would expand it inside the definition below and fail with "syntax error near unexpected token (")
+unalias update 2>/dev/null
 update() {
     echo "==> DNF packages"
     local _rdp_before _rdp_after
